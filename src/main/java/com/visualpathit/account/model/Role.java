@@ -39,7 +39,7 @@ public class Role {
     /**
      * {@inheritDoc}} 
      !*/
-    @ManyToMany(fetch = FetchType.EAGER, mappedBy = "roles",cascade = CascadeType.ALL)
+    @ManyToMany(fetch = FetchType.LAZY, mappedBy = "roles")
     /**
      * {@link Role#id}
      !*/
@@ -49,7 +49,7 @@ public class Role {
     /**
      * {@inheritDoc}} 
      !*/
-    public final void setUsers(Set<User> users) {
+    public void setUsers(Set<User> users) {
         this.users = users;
     }
 }

@@ -1,106 +1,48 @@
 package com.visualpathit.account.controller;
 
-import java.io.IOException;
-import java.util.List;
-
-import org.apache.http.HttpHost;
-import org.elasticsearch.action.delete.DeleteRequest;
-import org.elasticsearch.action.delete.DeleteResponse;
-import org.elasticsearch.action.get.GetRequest;
-import org.elasticsearch.action.get.GetResponse;
-import org.elasticsearch.action.index.IndexRequest;
-import org.elasticsearch.action.index.IndexResponse;
-import org.elasticsearch.action.update.UpdateRequest;
-import org.elasticsearch.action.update.UpdateResponse;
-import org.elasticsearch.client.RequestOptions;
-import org.elasticsearch.client.RestHighLevelClient;
-import org.elasticsearch.common.xcontent.XContentBuilder;
-import org.elasticsearch.common.xcontent.XContentFactory;
-import org.springframework.beans.factory.annotation.Autowired;
+import java.util.LinkedHashMap;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
-import org.springframework.web.bind.annotation.PathVariable;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
-
-import com.visualpathit.account.model.User;
+import org.springframework.web.bind.annotation.*;
 import com.visualpathit.account.service.UserService;
 import com.visualpathit.account.utils.ElasticsearchUtil;
+import tools.jackson.databind.json.JsonMapper;
 
 @Controller
 public class ElasticSearchController {
-
-    @Autowired
-    private UserService userService;
-
-    @RequestMapping(value = "/user/elasticsearch", method = RequestMethod.GET)
-    public String insert(final Model model) throws IOException {
-        List<User> users = userService.getList();
-
-        try (RestHighLevelClient client = ElasticsearchUtil.getRestHighLevelClient()) {
-            for (User user : users) {
-                IndexRequest indexRequest = new IndexRequest("users", "_doc", String.valueOf(user.getId()))
-                        .source(XContentFactory.jsonBuilder()
-                                .startObject()
-                                .field("name", user.getUsername())
-                                .field("DOB", user.getDateOfBirth())
-                                .field("fatherName", user.getFatherName())
-                                .field("motherName", user.getMotherName())
-                                .field("gender", user.getGender())
-                                .field("nationality", user.getNationality())
-                                .field("phoneNumber", user.getPhoneNumber())
-                                .endObject());
-
-                IndexResponse response = client.index(indexRequest, RequestOptions.DEFAULT);
-                String res = response.getResult().toString();
-                System.out.println(res);
-            }
+    private final UserService users;
+    private final ElasticsearchUtil elastic;
+    private final JsonMapper json = JsonMapper.builder().build();
+    public ElasticSearchController(UserService users, ElasticsearchUtil elastic) {
+        this.users = users; this.elastic = elastic;
+    }
+    @PostMapping("/user/elasticsearch")
+    public String insert(Model model) throws Exception {
+        for (var user : users.getList()) {
+            var document = new LinkedHashMap<String, Object>();
+            document.put("name", user.getUsername());
+            document.put("DOB", user.getDateOfBirth());
+            document.put("gender", user.getGender());
+            elastic.request("PUT", "/users/_doc/" + user.getId(), json.writeValueAsString(document));
         }
-
         model.addAttribute("result", "Users indexed successfully");
         return "elasticeSearchRes";
     }
-
-    @RequestMapping(value = "/rest/users/view/{id}", method = RequestMethod.GET)
-    public String view(@PathVariable final String id, final Model model) throws IOException {
-        try (RestHighLevelClient client = ElasticsearchUtil.getRestHighLevelClient()) {
-            GetRequest getRequest = new GetRequest("users", "_doc", id);
-            GetResponse getResponse = client.get(getRequest, RequestOptions.DEFAULT);
-
-            System.out.println(getResponse.getSourceAsString());
-            model.addAttribute("res", getResponse.getSource().get("name"));
-        }
-
+    @GetMapping("/rest/users/view/{id}")
+    public String view(@PathVariable long id, Model model) throws Exception {
+        model.addAttribute("result", json.readTree(elastic.request("GET", "/users/_doc/" + id, null)).path("_source").path("name").asString());
         return "elasticeSearchRes";
     }
-
-    @RequestMapping(value = "/rest/users/update/{id}", method = RequestMethod.GET)
-    public String update(@PathVariable final String id, final Model model) throws IOException {
-        try (RestHighLevelClient client = ElasticsearchUtil.getRestHighLevelClient()) {
-            UpdateRequest updateRequest = new UpdateRequest("users", "_doc", id)
-                    .doc(XContentFactory.jsonBuilder()
-                            .startObject()
-                            .field("gender", "male")
-                            .endObject());
-
-            UpdateResponse updateResponse = client.update(updateRequest, RequestOptions.DEFAULT);
-            System.out.println(updateResponse.status());
-            model.addAttribute("res", updateResponse.status());
-        }
-
+    @PostMapping("/rest/users/update/{id}")
+    public String update(@PathVariable long id, @RequestParam String gender, Model model) throws Exception {
+        elastic.request("POST", "/users/_update/" + id, json.writeValueAsString(java.util.Map.of("doc", java.util.Map.of("gender", gender))));
+        model.addAttribute("result", "Updated");
         return "elasticeSearchRes";
     }
-
-    @RequestMapping(value = "/rest/users/delete/{id}", method = RequestMethod.GET)
-    public String delete(@PathVariable final String id, final Model model) throws IOException {
-        try (RestHighLevelClient client = ElasticsearchUtil.getRestHighLevelClient()) {
-            DeleteRequest deleteRequest = new DeleteRequest("users", "_doc", id);
-            DeleteResponse deleteResponse = client.delete(deleteRequest, RequestOptions.DEFAULT);
-
-            System.out.println(deleteResponse.getResult().toString());
-            model.addAttribute("res", deleteResponse.getResult().toString());
-        }
-
+    @PostMapping("/rest/users/delete/{id}")
+    public String delete(@PathVariable long id, Model model) throws Exception {
+        elastic.request("DELETE", "/users/_doc/" + id, null);
+        model.addAttribute("result", "Deleted");
         return "elasticeSearchRes";
     }
 }

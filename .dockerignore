@@ -1,0 +1,7 @@
+**
+!pom.xml
+!src/
+!src/**
+!docker/
+!docker/app/
+!docker/app/context.xml

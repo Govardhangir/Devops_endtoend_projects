@@ -1,56 +1,21 @@
 package com.visualpathit.account.service;
-
-import com.rabbitmq.client.Connection;
-import com.rabbitmq.client.ConnectionFactory;
-import com.visualpathit.account.utils.RabbitMqUtil;
-
+import org.springframework.amqp.rabbit.core.RabbitTemplate;
+import org.springframework.amqp.rabbit.connection.CorrelationData;
 import org.springframework.stereotype.Service;
-import com.rabbitmq.client.Channel;
-
-import java.io.IOException;
-import java.util.concurrent.TimeoutException;
+import java.util.UUID;
+import java.util.concurrent.TimeUnit;
 
 @Service
 public class ProducerServiceImpl implements ProducerService {
-
-    /**
-     *  The name of the Exchange
-     */
-    private static final String EXCHANGE_NAME = "messages";
-
-    /**
-     *  This method publishes a message
-     * @param message
-     */
-    @Override
-    public String produceMessage(String message) {
+    private final RabbitTemplate rabbit;
+    public ProducerServiceImpl(RabbitTemplate rabbit) { this.rabbit = rabbit; }
+    @Override public String produceMessage(String message) {
+        var correlation = new CorrelationData(UUID.randomUUID().toString());
+        rabbit.convertAndSend("messages", "", message, correlation);
         try {
-            ConnectionFactory factory = new ConnectionFactory();
-            /**
-            * System.out.println("Rabitmq host: ::" + RabbitMqUtil.getRabbitMqHost());
-            * System.out.println("Rabitmq port: ::" + RabbitMqUtil.getRabbitMqPort());
-            * System.out.println("Rabitmq user: ::" + RabbitMqUtil.getRabbitMqUser());
-            * System.out.println("Rabitmq password: ::" + RabbitMqUtil.getRabbitMqPassword());
-            **/
-            factory.setHost(RabbitMqUtil.getRabbitMqHost());
-            factory.setPort(Integer.parseInt(RabbitMqUtil.getRabbitMqPort()));
-            factory.setUsername(RabbitMqUtil.getRabbitMqUser());
-            factory.setPassword(RabbitMqUtil.getRabbitMqPassword());
-            Connection connection = factory.newConnection();
-            System.out.println("Connection open status"+connection.isOpen());
-            Channel channel = connection.createChannel();
-            channel.exchangeDeclare(EXCHANGE_NAME, "fanout");
-            channel.basicPublish(EXCHANGE_NAME, "", null, message.getBytes());
-            System.out.println(" [x] Sent '" + message + "'");
-            channel.close();
-            connection.close();
-        } catch (IOException io) {
-            System.out.println("IOException");
-            io.printStackTrace();
-        } catch (TimeoutException toe) {
-            System.out.println("TimeoutException : " + toe.getMessage());
-            toe.printStackTrace();
-        }
-        return "response";
+            if (!correlation.getFuture().get(5, TimeUnit.SECONDS).ack() || correlation.getReturned() != null)
+                throw new IllegalStateException("Broker did not accept message");
+            return "Message accepted";
+        } catch (Exception ex) { throw new IllegalStateException("Message delivery failed"); }
     }
 }

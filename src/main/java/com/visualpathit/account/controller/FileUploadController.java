@@ -1,80 +1,49 @@
 package com.visualpathit.account.controller;
 
-import java.io.BufferedOutputStream;
-import java.io.File;
-import java.io.FileOutputStream;
-import java.util.List;
-
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Autowired;
+import java.nio.file.*;
+import java.security.Principal;
+import java.util.UUID;
+import javax.imageio.ImageIO;
 import org.springframework.stereotype.Controller;
-import org.springframework.ui.Model;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestMethod;
-import org.springframework.web.bind.annotation.RequestParam;
-import org.springframework.web.bind.annotation.ResponseBody;
+import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
-
-import com.visualpathit.account.model.User;
+import org.springframework.web.server.ResponseStatusException;
+import org.springframework.http.HttpStatus;
 import com.visualpathit.account.service.UserService;
+import com.visualpathit.account.utils.MemcachedUtils;
 
 @Controller
 public class FileUploadController {
-	 @Autowired
-	    private UserService userService;
-	private static final Logger logger = LoggerFactory
-			.getLogger(FileUploadController.class);
+    private final UserService users;
+    public FileUploadController(UserService users) { this.users = users; }
+    @GetMapping("/upload")
+    public String upload() { return "upload"; }
 
-	/**
-	 * Upload single file using Spring Controller
-	 */
-	@RequestMapping(value = { "/upload"} , method = RequestMethod.GET)
-    public final String upload(final Model model) {
-        return "upload";
+    @PostMapping("/uploadFile")
+    @ResponseBody
+    public String uploadFileHandler(@RequestParam("file") MultipartFile file, Principal principal) throws Exception {
+        if (file.isEmpty() || file.getSize() > 131072) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Image must be at most 128 KiB");
+        java.awt.image.BufferedImage image;
+        try (var stream = ImageIO.createImageInputStream(file.getInputStream())) {
+            var readers = ImageIO.getImageReaders(stream);
+            if (!readers.hasNext()) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid image");
+            var reader = readers.next();
+            try {
+                reader.setInput(stream);
+                if ((long) reader.getWidth(0) * reader.getHeight(0) > 16000000) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Image dimensions too large");
+                image = reader.read(0);
+            } finally { reader.dispose(); }
+        }
+        var directory = Path.of(System.getenv().getOrDefault("UPLOAD_DIR", System.getProperty("catalina.home", ".") + "/tmpFiles"));
+        Files.createDirectories(directory);
+        var name = UUID.randomUUID() + ".png";
+        var path = directory.resolve(name);
+        ImageIO.write(image, "png", path.toFile());
+        var user = users.findByUsername(principal.getName());
+        user.setProfileImg(name);
+        user.setProfileImgPath(path.toString());
+        try { users.update(user); } catch (RuntimeException ex) { Files.deleteIfExists(path); throw ex; }
+        MemcachedUtils.invalidate(String.valueOf(user.getId()));
+        return "Image uploaded";
     }
-	@RequestMapping(value = "/uploadFile", method = RequestMethod.POST)
-	public @ResponseBody
-	String uploadFileHandler(@RequestParam("name") String name,@RequestParam("userName") String userName,
-			@RequestParam("file") MultipartFile file) {
-		
-		System.out.println("Called the upload file :::" );
-		if (!file.isEmpty()) {
-			try {
-				byte[] bytes = file.getBytes();
-
-				// Creating the directory to store file
-				String rootPath = System.getProperty("catalina.home");
-				System.out.println("Path ::::" +rootPath);
-				File dir = new File(rootPath + File.separator + "tmpFiles");
-				if (!dir.exists())
-					dir.mkdirs();
-
-				// Create the file on server
-				File serverFile = new File(dir.getAbsolutePath()
-						+ File.separator + name+".png");
-				//image saving 
-				User user = userService.findByUsername(userName);
-				user.setProfileImg(name +".png");
-				user.setProfileImgPath(serverFile.getAbsolutePath());
-				userService.save(user);
-				
-				BufferedOutputStream stream = new BufferedOutputStream(
-						new FileOutputStream(serverFile));
-				stream.write(bytes);
-				stream.close();
-
-				logger.info("Server File Location="
-						+ serverFile.getAbsolutePath());
-
-				return "You successfully uploaded file=" + name +".png";
-			} catch (Exception e) {
-				return "You failed to upload " + name +".png" + " => " + e.getMessage();
-			}
-		} else {
-			return "You failed to upload " + name +".png"
-					+ " because the file was empty.";
-		}
-	}
-
 }

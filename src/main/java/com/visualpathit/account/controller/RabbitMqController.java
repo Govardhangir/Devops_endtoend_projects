@@ -18,10 +18,21 @@ public class RabbitMqController {
     @Autowired
     private RabbitMqUtil rabbitMqUtil;
 
+    @Autowired
+    private com.visualpathit.account.service.ProducerService producer;
+
+    @org.springframework.web.bind.annotation.PostMapping("/user/rabbit/publish")
+    @org.springframework.web.bind.annotation.ResponseBody
+    public String publish(@org.springframework.web.bind.annotation.RequestParam String message) {
+        if (message.length() > 4096) throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.BAD_REQUEST);
+        return producer.produceMessage(message);
+    }
+
     @GetMapping("/user/rabbit")
     public ModelAndView checkRabbitMqStatus() {
         ModelAndView modelAndView = new ModelAndView();
         ConnectionFactory factory = new ConnectionFactory();
+        factory.setConnectionTimeout(5000);
         factory.setHost(RabbitMqUtil.getRabbitMqHost());
         factory.setPort(Integer.parseInt(RabbitMqUtil.getRabbitMqPort()));
         factory.setUsername(RabbitMqUtil.getRabbitMqUser());

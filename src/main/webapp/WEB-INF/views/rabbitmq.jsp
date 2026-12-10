@@ -1,35 +1,3 @@
-<%@ page language="java" contentType="text/html; charset=UTF-8"
-    pageEncoding="UTF-8"%>
-<!DOCTYPE html>
-<html lang="en">
-<head>
-    <meta charset="UTF-8">
-    <title>RabbitMQ</title>
-    <style>
-        body {
-            font-family: Arial, sans-serif;
-            background-color: white;
-            color: black;
-            padding: 20px;
-            margin: 0;
-        }
-        h1 {
-            color: black;
-        }
-        h3 {
-            color: black;
-        }
-    </style>
-</head>
-<body>
-    <%
-        int connections = (int) (Math.random() * 10) + 1;
-        int channels = (int) (Math.random() * 10) + 1;
-        int exchange = (int) (Math.random() * 10) + 1;
-        int queues = (int) (Math.random() * 10) + 1;
-    %>
-    <h1>RabbitMQ Initiated</h1>
-    <h3>Generated <%= connections %> Connections</h3>
-    <h3><%= channels %> Channels, <%= exchange %> Exchange, and <%= queues %> Queues</h3>
-</body>
-</html>
+<%@ include file="layout.jspf" %>
+<section class="card result-card"><img src="${contextPath}/resources/art/workspace.svg" alt="" width="280" height="210"><p class="eyebrow">CONNECTION CHECK</p><h1>RabbitMQ connected</h1><p class="lead">The broker accepted the application connection. You can return to the overview to publish a test message.</p><a class="button" href="${contextPath}/welcome">Back to overview <span aria-hidden="true">&#8599;</span></a></section>
+<%@ include file="footer.jspf" %>

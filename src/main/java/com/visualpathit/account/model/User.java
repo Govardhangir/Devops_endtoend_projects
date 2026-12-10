@@ -54,6 +54,7 @@ public class User implements Serializable {
         this.id = id;
     }
     /**{@inheritDoc}} !*/
+    @Column(nullable = false, unique = true, length = 32)
     public String getUsername() {
         return username;
     }
@@ -65,6 +66,7 @@ public class User implements Serializable {
      * {@link User#password}
      * @return The {@link String} instance representing password
      !*/
+    @com.fasterxml.jackson.annotation.JsonIgnore
     public String getPassword() {
         return password;
     }
@@ -91,6 +93,7 @@ public class User implements Serializable {
 	/**
      * {@link User#passwordConfirm}
      !*/
+    @com.fasterxml.jackson.annotation.JsonIgnore
     public String getPasswordConfirm() {
         return passwordConfirm;
     }
@@ -99,8 +102,9 @@ public class User implements Serializable {
         this.passwordConfirm = passwordConfirm;
     }
     /** {@inheritDoc}} !*/
-    @ManyToMany
+    @ManyToMany(fetch = FetchType.EAGER)
     @JoinTable(name = "user_role", joinColumns = @JoinColumn(name = "user_id"), inverseJoinColumns = @JoinColumn(name = "role_id"))
+    @com.fasterxml.jackson.annotation.JsonIgnore
     public Set<Role> getRoles() {
         return roles;
     }

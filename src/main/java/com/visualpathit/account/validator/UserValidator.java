@@ -23,8 +23,15 @@ public class UserValidator implements Validator {
     public void validate(Object o, Errors errors) {
         User user = (User) o;
 
+        if (user.getUsername() == null || !user.getUsername().matches("[A-Za-z0-9_.-]{6,32}")) {
+            errors.rejectValue("username", "Size.userForm.username");
+        }
+        if (user.getUserEmail() == null || !user.getUserEmail().matches("[^\\s@]+@[^\\s@]+\\.[^\\s@]+") || user.getUserEmail().length() > 255) {
+            errors.rejectValue("userEmail", "NotEmpty");
+        }
+
         ValidationUtils.rejectIfEmptyOrWhitespace(errors, "username", "NotEmpty");
-        if (user.getUsername().length() < 6 || user.getUsername().length() > 32) {
+        if (java.util.Objects.toString(user.getUsername(), "").length() < 6 || java.util.Objects.toString(user.getUsername(), "").length() > 32) {
             errors.rejectValue("username", "Size.userForm.username");
         }
         if (userService.findByUsername(user.getUsername()) != null) {
@@ -32,11 +39,11 @@ public class UserValidator implements Validator {
         }
 
         ValidationUtils.rejectIfEmptyOrWhitespace(errors, "password", "NotEmpty");
-        if (user.getPassword().length() < 8 || user.getPassword().length() > 32) {
+        if (java.util.Objects.toString(user.getPassword(), "").length() < 8 || java.util.Objects.toString(user.getPassword(), "").length() > 32) {
             errors.rejectValue("password", "Size.userForm.password");
         }
 
-        if (!user.getPasswordConfirm().equals(user.getPassword())) {
+        if (!java.util.Objects.equals(user.getPasswordConfirm(), user.getPassword())) {
             errors.rejectValue("passwordConfirm", "Diff.userForm.passwordConfirm");
         }
     }

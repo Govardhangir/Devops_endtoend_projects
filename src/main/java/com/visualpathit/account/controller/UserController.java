@@ -1,7 +1,6 @@
 package com.visualpathit.account.controller;
 
 import com.visualpathit.account.model.User;
-import com.visualpathit.account.service.ProducerService;
 import com.visualpathit.account.service.SecurityService;
 import com.visualpathit.account.service.UserService;
 import com.visualpathit.account.utils.MemcachedUtils;
@@ -12,9 +11,8 @@ import org.springframework.ui.Model;
 import org.springframework.validation.BindingResult;
 import org.springframework.web.bind.annotation.*;
 
-import javax.validation.Valid;
+import jakarta.validation.Valid;
 import java.util.List;
-import java.util.UUID;
 
 @Controller
 public class UserController {
@@ -28,8 +26,13 @@ public class UserController {
     @Autowired
     private UserValidator userValidator;
 
-    @Autowired
-    private ProducerService producerService;
+    @InitBinder
+    public void bind(org.springframework.web.bind.WebDataBinder binder) {
+        binder.setAllowedFields("username", "userEmail", "password", "passwordConfirm", "dateOfBirth",
+            "fatherName", "motherName", "gender", "language", "maritalStatus", "nationality",
+            "permanentAddress", "tempAddress", "phoneNumber", "secondaryPhoneNumber",
+            "primaryOccupation", "secondaryOccupation", "skills", "workingExperience");
+    }
 
     @GetMapping("/registration")
     public String registration(Model model) {
@@ -39,7 +42,7 @@ public class UserController {
 
     @PostMapping("/registration")
     public String registration(@ModelAttribute("userForm") @Valid User userForm, BindingResult bindingResult, Model model) {
-        userValidator.validate(userForm, bindingResult);
+        if (!bindingResult.hasErrors()) userValidator.validate(userForm, bindingResult);
 
         if (bindingResult.hasErrors()) {
             return "registration";
@@ -54,7 +57,7 @@ public class UserController {
         return "redirect:/welcome";
     }
 
-    @GetMapping("/")
+    @GetMapping({"/", "/login"})
     public String login(Model model, @RequestParam(value = "error", required = false) String error,
                         @RequestParam(value = "logout", required = false) String logout) {
         if (error != null) {
@@ -64,16 +67,6 @@ public class UserController {
             model.addAttribute("message", "You have been logged out successfully.");
         }
         return "login";
-    }
-
-    @PostMapping("/login")
-    public String loginPost(@ModelAttribute("user") User user, Model model) {
-        boolean loginSuccessful = securityService.autologin(user.getUsername(), user.getPassword());
-        if (!loginSuccessful) {
-            model.addAttribute("error", "Your username and password is invalid.");
-            return "login";
-        }
-        return "redirect:/welcome";
     }
 
     @GetMapping("/welcome")
@@ -95,52 +88,38 @@ public class UserController {
 
     @GetMapping("/users/{id}")
     public String getOneUser(@PathVariable("id") String id, Model model) {
-        String result;
-        try {
-            User userData = MemcachedUtils.memcachedGetData(id);
-            if (userData != null) {
-                result = "Data is From Cache";
-                model.addAttribute("user", userData);
-            } else {
-                User user = userService.findById(Long.parseLong(id));
-                result = MemcachedUtils.memcachedSetData(user, id);
-                if (result == null) {
-                    result = "Memcached Connection Failure !!";
-                }
-                model.addAttribute("user", user);
-            }
-            model.addAttribute("Result", result);
-        } catch (Exception e) {
-            e.printStackTrace();
+        User user = MemcachedUtils.memcachedGetData(id);
+        String result = "Data is From Cache";
+        if (user == null) {
+            user = userService.findById(Long.parseLong(id));
+            if (user == null) throw new com.visualpathit.account.UserNotFoundException("User not found");
+            result = MemcachedUtils.memcachedSetData(user, id);
         }
+        model.addAttribute("user", user);
+        model.addAttribute("Result", result);
         return "user";
     }
 
     @GetMapping("/user/{username}")
-    public String userUpdate(@PathVariable("username") String username, Model model) {
+    public String userUpdate(@PathVariable("username") String username, Model model, java.security.Principal principal) {
+        if (!username.equals(principal.getName())) throw new org.springframework.security.access.AccessDeniedException("Access denied");
         User user = userService.findByUsername(username);
         model.addAttribute("user", user);
         return "userUpdate";
     }
 
     @PostMapping("/user/{username}")
-    public String userUpdateProfile(@PathVariable("username") String username, @ModelAttribute("user") User userForm) {
+    public String userUpdateProfile(@PathVariable("username") String username, @ModelAttribute("user") User userForm, java.security.Principal principal) {
+        if (!username.equals(principal.getName())) throw new org.springframework.security.access.AccessDeniedException("Access denied");
         User user = userService.findByUsername(username);
         updateUserDetails(user, userForm);
-        userService.save(user);
+        userService.update(user);
+        MemcachedUtils.invalidate(String.valueOf(user.getId()));
         return "welcome";
     }
 
-//    @GetMapping("/user/rabbit")
-//    public String rabbitmqSetUp() {
-//        for (int i = 0; i < 20; i++) {
-//            producerService.produceMessage(generateString());
-//        }
-//        return "rabbitmq";
-//    }
-
     private void updateUserDetails(User user, User userForm) {
-        user.setUsername(userForm.getUsername());
+        // Login names are immutable.
         user.setUserEmail(userForm.getUserEmail());
         user.setDateOfBirth(userForm.getDateOfBirth());
         user.setFatherName(userForm.getFatherName());
@@ -159,7 +138,4 @@ public class UserController {
         user.setWorkingExperience(userForm.getWorkingExperience());
     }
 
-    private static String generateString() {
-        return "uuid = " + UUID.randomUUID().toString();
-    }
 }

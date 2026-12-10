@@ -27,9 +27,12 @@ public class UserServiceImpl implements UserService {
     @Override
     public void save(final User user) {
         user.setPassword(bCryptPasswordEncoder.encode(user.getPassword()));
-        user.setRoles(new HashSet<>(roleRepository.findAll()));
+        user.setRoles(java.util.Set.of(java.util.Objects.requireNonNull(roleRepository.findByName("ROLE_USER"), "Missing ROLE_USER seed")));
         userRepository.save(user);
     }
+
+    @Override
+    public void update(User user) { userRepository.save(user); }
 
     @Override
     public User findByUsername(final String username) {

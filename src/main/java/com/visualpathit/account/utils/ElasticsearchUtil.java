@@ -1,45 +1,32 @@
 package com.visualpathit.account.utils;
 
-import java.io.IOException;
-import java.net.InetSocketAddress;
-
-import org.apache.http.HttpHost;
-import org.elasticsearch.client.RequestOptions;
-import org.elasticsearch.client.RestClient;
-import org.elasticsearch.client.RestHighLevelClient;
-import org.springframework.beans.factory.annotation.Autowired;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
+import java.time.Duration;
+import java.util.Base64;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
-
-import com.visualpathit.account.beans.Components;
 
 @Service
 public class ElasticsearchUtil {
-
-    private static Components object;
-
-    @Autowired
-    public void setComponents(Components object) {
-        ElasticsearchUtil.object = object;    	
+    private final HttpClient client = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build();
+    private final String endpoint;
+    private final String authorization;
+    public ElasticsearchUtil(@Value("${elasticsearch.host}") String host,
+            @Value("${elasticsearch.port}") int port,
+            @Value("${ELASTICSEARCH_PASSWORD}") String password) {
+        endpoint = "http://" + host + ":" + port;
+        authorization = "Basic " + Base64.getEncoder().encodeToString(("vprofile:" + password).getBytes(StandardCharsets.UTF_8));
     }
-
-    public static RestHighLevelClient getRestHighLevelClient() {
-        System.out.println("Creating Elasticsearch client...");
-        String elasticsearchHost = object.getElasticsearchHost();
-        String elasticsearchPort = object.getElasticsearchPort();
-        
-        System.out.println("Elasticsearch Host: " + elasticsearchHost);
-        System.out.println("Elasticsearch Port: " + elasticsearchPort);
-
-        RestHighLevelClient client = null;
-        try {
-            client = new RestHighLevelClient(
-                RestClient.builder(
-                    new HttpHost(elasticsearchHost, Integer.parseInt(elasticsearchPort), "http")
-                )
-            );
-        } catch (Exception e) {
-            e.printStackTrace();
-        }
-        return client;
+    public String request(String method, String path, String json) throws Exception {
+        var request = HttpRequest.newBuilder(URI.create(endpoint + path)).timeout(Duration.ofSeconds(10))
+            .header("Authorization", authorization).header("Content-Type", "application/json")
+            .method(method, json == null ? HttpRequest.BodyPublishers.noBody() : HttpRequest.BodyPublishers.ofString(json)).build();
+        var response = client.send(request, HttpResponse.BodyHandlers.ofString());
+        if (response.statusCode() >= 300) throw new java.io.IOException("Elasticsearch returned status " + response.statusCode());
+        return response.body();
     }
 }

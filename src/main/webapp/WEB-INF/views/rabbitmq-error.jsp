@@ -1,28 +1,3 @@
-<%@ page language="java" contentType="text/html; charset=UTF-8"
-    pageEncoding="UTF-8"%>
-<!DOCTYPE html>
-<html lang="en">
-<head>
-    <meta charset="UTF-8">
-    <title>RabbitMQ Error</title>
-    <style>
-        body {
-            font-family: Arial, sans-serif;
-            background-color: #f4f4f9;
-            color: #333;
-            padding: 20px;
-            margin: 0;
-        }
-        h1 {
-            color: #FF0000;
-        }
-        h3 {
-            color: #555;
-        }
-    </style>
-</head>
-<body>
-    <h1>RabbitMQ Error</h1>
-    <h3>RabbitMQ server is off. Please start the RabbitMQ server and try again.</h3>
-</body>
-</html>
+<%@ include file="layout.jspf" %>
+<section class="card result-card"><img src="${contextPath}/resources/art/profile.svg" alt="" width="280" height="210"><p class="eyebrow">CONNECTION CHECK</p><h1>RabbitMQ unavailable</h1><p class="lead">The broker could not be reached. Please try again later.</p><a class="button" href="${contextPath}/welcome">Back to overview <span aria-hidden="true">&#8599;</span></a></section>
+<%@ include file="footer.jspf" %>

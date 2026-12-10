@@ -1,0 +1,15 @@
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
+<%@ taglib prefix="c" uri="jakarta.tags.core" %>
+<%@ taglib prefix="form" uri="http://www.springframework.org/tags/form" %>
+<c:set var="contextPath" value="${pageContext.request.contextPath}"/>
+<!doctype html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#133c44"><title>VProfile &#183; Your personal workspace</title>
+<link rel="icon" type="image/svg+xml" href="${contextPath}/resources/art/mark.svg">
+<link rel="stylesheet" href="${contextPath}/resources/css/app.css"></head><body>
+<a class="skip-link" href="#main-content">Skip to content</a>
+<header class="site-header"><div class="header-inner"><a class="brand" href="${contextPath}/welcome"><span class="brand-mark" aria-hidden="true">v.</span>VProfile<span class="brand-dot" aria-hidden="true"></span></a>
+<nav aria-label="Main navigation"><c:choose><c:when test="${not empty pageContext.request.userPrincipal}">
+<a href="${contextPath}/welcome">Overview</a><a href="${contextPath}/user/${pageContext.request.userPrincipal.name}">My profile</a><a href="${contextPath}/upload">Profile image</a>
+<form method="post" action="${contextPath}/logout"><input type="hidden" name="_csrf" value="${_csrf.token}"><button class="button secondary small" type="submit">Sign out</button></form>
+</c:when><c:otherwise><a href="${contextPath}/login">Sign in</a><a class="button small" href="${contextPath}/registration">Create account</a></c:otherwise></c:choose></nav></div></header>
+<main id="main-content" tabindex="-1">
