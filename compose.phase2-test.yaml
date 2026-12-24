@@ -1,0 +1,222 @@
+name: vprofile-phase2-test
+
+services:
+  db:
+    image: mysql:9.7.4.1
+    platform: ${DOCKER_PLATFORM:-linux/amd64}
+    environment:
+      MYSQL_DATABASE: accounts
+      MYSQL_USER: vprofile
+      MYSQL_PASSWORD: ${MIGRATION_TEST_PASSWORD:?Required}
+      MYSQL_ROOT_PASSWORD: ${MIGRATION_TEST_ROOT_PASSWORD:?Required}
+    volumes:
+      - phase2_mysql_data:/var/lib/mysql
+    networks: [phase2_backend]
+    mem_limit: 1g
+    cpus: 1
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - >
+          mysql -h 127.0.0.1
+          -u "$${MYSQL_USER}"
+          -p"$${MYSQL_PASSWORD}"
+          accounts -Nse "SELECT 1"
+      interval: 10s
+      timeout: 5s
+      retries: 15
+      start_period: 40s
+
+  flyway:
+    image: flyway/flyway:13.14.0
+    environment:
+      FLYWAY_URL: "jdbc:mysql://db:3306/accounts?sslMode=DISABLED&allowPublicKeyRetrieval=true"
+      FLYWAY_USER: vprofile
+      FLYWAY_PASSWORD: ${MIGRATION_TEST_PASSWORD:?Required}
+      FLYWAY_LOCATIONS: filesystem:/flyway/sql
+      FLYWAY_CLEAN_DISABLED: "true"
+      FLYWAY_BASELINE_ON_MIGRATE: "false"
+    volumes:
+      - ./docker/mysql/migrations:/flyway/sql:ro
+    networks: [phase2_backend]
+    depends_on:
+      db:
+        condition: service_healthy
+    command: migrate
+
+  mc01:
+    image: vprofile-mc01:latest
+    platform: ${DOCKER_PLATFORM:-linux/amd64}
+    networks: [phase2_backend]
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 192m
+    cpus: 1
+    healthcheck:
+      test: ["CMD-SHELL", "printf 'version\r\n' | nc -w 2 127.0.0.1 11211 | grep -q VERSION"]
+      interval: 10s
+      timeout: 3s
+      retries: 6
+
+  rmq01:
+    image: vprofile-rmq01:latest
+    platform: ${DOCKER_PLATFORM:-linux/amd64}
+    entrypoint: ["docker-entrypoint.sh"]
+    command: ["rabbitmq-server"]
+    hostname: rmq01
+    environment:
+      RABBITMQ_DEFAULT_USER: vprofile
+      RABBITMQ_DEFAULT_PASS: ${MIGRATION_TEST_PASSWORD:?Required}
+      RABBITMQ_NODENAME: rabbit@rmq01
+    networks: [phase2_backend]
+    mem_limit: 512m
+    cpus: 1
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "check_port_connectivity"]
+      interval: 10s
+      timeout: 10s
+      retries: 12
+      start_period: 25s
+
+  es01:
+    image: vprofile-es01:latest
+    platform: ${DOCKER_PLATFORM:-linux/amd64}
+    entrypoint: ["/bin/tini", "--", "/usr/local/bin/docker-entrypoint.sh"]
+    environment:
+      discovery.type: single-node
+      xpack.security.enabled: "false"
+      ES_JAVA_OPTS: "-Xms256m -Xmx512m"
+    networks: [phase2_backend]
+    mem_limit: 1280m
+    cpus: 1
+    healthcheck:
+      test: ["CMD-SHELL", "curl --fail --silent 'http://localhost:9200/_cluster/health?wait_for_status=yellow&timeout=5s' >/dev/null"]
+      interval: 10s
+      timeout: 10s
+      retries: 18
+      start_period: 40s
+
+  app1:
+    image: vprofile-aws:phase2-final-v1
+    platform: ${DOCKER_PLATFORM:-linux/amd64}
+    networks: [phase2_backend, phase2_frontend]
+    init: true
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    environment:
+      JDBC_URL: "jdbc:mysql://db:3306/accounts?connectTimeout=5000&socketTimeout=10000&allowPublicKeyRetrieval=true&useSSL=false"
+      DB_USER: vprofile
+      DB_PASSWORD: ${MIGRATION_TEST_PASSWORD:?Required}
+      MEMCACHED_HOST: mc01
+      MEMCACHED_PORT: 11211
+      MEMCACHED_TLS: "false"
+      RABBITMQ_HOST: rmq01
+      RABBITMQ_PORT: 5672
+      RABBITMQ_TLS: "false"
+      RABBITMQ_USER: vprofile
+      RABBITMQ_PASSWORD: ${MIGRATION_TEST_PASSWORD:?Required}
+      ELASTICSEARCH_HOST: es01
+      ELASTICSEARCH_PORT: 9200
+      SEARCH_SCHEME: http
+      SEARCH_AUTH_MODE: basic
+      ELASTICSEARCH_PASSWORD: ${MIGRATION_TEST_PASSWORD:?Required}
+      AWS_REGION: ap-south-1
+      UPLOAD_DIR: /usr/local/tomcat/tmpFiles
+      JAVA_OPTS: "-XX:MaxRAMPercentage=70 -Djava.awt.headless=true"
+    ports:
+      - "127.0.0.1:18081:8080"
+    volumes:
+      - phase2_uploads:/usr/local/tomcat/tmpFiles
+    tmpfs:
+      - /tmp:uid=10001,gid=0,mode=1777
+      - /usr/local/tomcat/temp:uid=10001,gid=0,mode=0700
+      - /usr/local/tomcat/work:uid=10001,gid=0,mode=0700
+      - /usr/local/tomcat/logs:uid=10001,gid=0,mode=0700
+    mem_limit: 768m
+    cpus: 1
+    depends_on:
+      db:
+        condition: service_healthy
+      flyway:
+        condition: service_completed_successfully
+      mc01:
+        condition: service_healthy
+      rmq01:
+        condition: service_healthy
+      es01:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "--fail", "--silent", "http://localhost:8080/health/ready"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 60s
+
+  app2:
+    image: vprofile-aws:phase2-final-v1
+    platform: ${DOCKER_PLATFORM:-linux/amd64}
+    networks: [phase2_backend, phase2_frontend]
+    init: true
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    environment:
+      JDBC_URL: "jdbc:mysql://db:3306/accounts?connectTimeout=5000&socketTimeout=10000&allowPublicKeyRetrieval=true&useSSL=false"
+      DB_USER: vprofile
+      DB_PASSWORD: ${MIGRATION_TEST_PASSWORD:?Required}
+      MEMCACHED_HOST: mc01
+      MEMCACHED_PORT: 11211
+      MEMCACHED_TLS: "false"
+      RABBITMQ_HOST: rmq01
+      RABBITMQ_PORT: 5672
+      RABBITMQ_TLS: "false"
+      RABBITMQ_USER: vprofile
+      RABBITMQ_PASSWORD: ${MIGRATION_TEST_PASSWORD:?Required}
+      ELASTICSEARCH_HOST: es01
+      ELASTICSEARCH_PORT: 9200
+      SEARCH_SCHEME: http
+      SEARCH_AUTH_MODE: basic
+      ELASTICSEARCH_PASSWORD: ${MIGRATION_TEST_PASSWORD:?Required}
+      AWS_REGION: ap-south-1
+      UPLOAD_DIR: /usr/local/tomcat/tmpFiles
+      JAVA_OPTS: "-XX:MaxRAMPercentage=70 -Djava.awt.headless=true"
+    ports:
+      - "127.0.0.1:18082:8080"
+    volumes:
+      - phase2_uploads:/usr/local/tomcat/tmpFiles
+    tmpfs:
+      - /tmp:uid=10001,gid=0,mode=1777
+      - /usr/local/tomcat/temp:uid=10001,gid=0,mode=0700
+      - /usr/local/tomcat/work:uid=10001,gid=0,mode=0700
+      - /usr/local/tomcat/logs:uid=10001,gid=0,mode=0700
+    mem_limit: 768m
+    cpus: 1
+    depends_on:
+      db:
+        condition: service_healthy
+      flyway:
+        condition: service_completed_successfully
+      mc01:
+        condition: service_healthy
+      rmq01:
+        condition: service_healthy
+      es01:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "--fail", "--silent", "http://localhost:8080/health/ready"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 60s
+
+networks:
+  phase2_frontend:
+  phase2_backend:
+    internal: true
+
+volumes:
+  phase2_mysql_data:
+  phase2_uploads:
+

@@ -1,0 +1,54 @@
+name: vprofile-migration-test
+
+services:
+  db:
+    image: mysql:9.7.4.1
+    environment:
+      MYSQL_DATABASE: accounts
+      MYSQL_USER: migration_user
+      MYSQL_PASSWORD: ${MIGRATION_TEST_PASSWORD:?Required}
+      MYSQL_ROOT_PASSWORD: ${MIGRATION_TEST_ROOT_PASSWORD:?Required}
+    volumes:
+      - migration_data:/var/lib/mysql
+    networks:
+      - migration
+    mem_limit: 1g
+    cpus: 1
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - >
+          mysql -h 127.0.0.1
+          -u "$${MYSQL_USER}"
+          -p"$${MYSQL_PASSWORD}"
+          accounts -Nse "SELECT 1"
+      interval: 10s
+      timeout: 5s
+      retries: 15
+      start_period: 40s
+
+  flyway:
+    image: flyway/flyway:13.14.0
+    environment:
+      FLYWAY_URL: "jdbc:mysql://db:3306/accounts?sslMode=DISABLED&allowPublicKeyRetrieval=true"
+      FLYWAY_USER: migration_user
+      FLYWAY_PASSWORD: ${MIGRATION_TEST_PASSWORD:?Required}
+      FLYWAY_LOCATIONS: filesystem:/flyway/sql
+      FLYWAY_CLEAN_DISABLED: "true"
+      FLYWAY_BASELINE_ON_MIGRATE: "false"
+    volumes:
+      - ./docker/mysql/migrations:/flyway/sql:ro
+    networks:
+      - migration
+    depends_on:
+      db:
+        condition: service_healthy
+    command: info
+
+networks:
+  migration:
+    internal: true
+
+volumes:
+  migration_data:
+

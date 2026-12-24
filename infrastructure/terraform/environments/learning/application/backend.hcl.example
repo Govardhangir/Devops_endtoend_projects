@@ -1,0 +1,7 @@
+# Template. Copy to backend.hcl (git-ignored) and replace the bucket and account ID.
+bucket              = "REPLACE-state-bucket"
+key                 = "learning/application/terraform.tfstate"
+region              = "ap-south-1"
+encrypt             = true
+use_lockfile        = true
+allowed_account_ids = ["REPLACE-12-digit-account-id"]

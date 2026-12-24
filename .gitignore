@@ -5,3 +5,37 @@ target/
 .backups/
 __pycache__/
 *.pyc
+
+# Terraform
+**/.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars
+*.tfvars.json
+*.tfplan
+*.plan
+crash.log
+backend.hcl
+
+# Preserve provider dependency locks
+!.terraform.lock.hcl
+
+# Secrets and credentials
+.env
+.env.*
+!.env.example
+secrets/
+*.pem
+*.key
+vault-password*
+
+# Python and Ansible
+.venv/
+.venvs/
+__pycache__/
+*.pyc
+*.retry
+
+# Build and logs
+target/
+*.log

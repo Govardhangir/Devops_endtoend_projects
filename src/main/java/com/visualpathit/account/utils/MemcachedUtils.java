@@ -2,6 +2,7 @@ package com.visualpathit.account.utils;
 
 import java.io.*;
 import java.net.*;
+import javax.net.ssl.*;
 import java.nio.charset.StandardCharsets;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
@@ -12,15 +13,51 @@ import tools.jackson.databind.json.JsonMapper;
 public class MemcachedUtils {
     private static String host;
     private static int port;
+    private static volatile boolean tls;
+
+    @Value("${memcached.tls:false}")
+    public void setTls(boolean enabled) {
+        tls = enabled;
+    }
     private static final JsonMapper JSON = JsonMapper.builder().build();
     public MemcachedUtils(@Value("${memcached.active.host}") String host, @Value("${memcached.active.port}") int port) {
         MemcachedUtils.host = host; MemcachedUtils.port = port;
     }
     private static Socket connect() throws IOException {
         var socket = new Socket();
-        socket.connect(new InetSocketAddress(host, port), 500);
-        socket.setSoTimeout(1000);
-        return socket;
+        try {
+            socket.connect(
+                new InetSocketAddress(host, port), 500
+            );
+            socket.setSoTimeout(1000);
+
+            if (!tls) {
+                return socket;
+            }
+
+            var factory = (SSLSocketFactory)
+                SSLSocketFactory.getDefault();
+
+            var secure = (SSLSocket)
+                factory.createSocket(socket, host, port, true);
+
+            secure.setSoTimeout(1000);
+
+            var parameters = secure.getSSLParameters();
+            parameters.setEndpointIdentificationAlgorithm("HTTPS");
+            secure.setSSLParameters(parameters);
+            secure.startHandshake();
+
+            return secure;
+
+        } catch (IOException | RuntimeException ex) {
+            try {
+                socket.close();
+            } catch (IOException closeError) {
+                ex.addSuppressed(closeError);
+            }
+            throw ex;
+        }
     }
     private static String key(String id) {
         if (!id.matches("[0-9]+")) throw new IllegalArgumentException("Invalid cache key");

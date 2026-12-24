@@ -5,3 +5,5 @@
 !docker/
 !docker/app/
 !docker/app/context.xml
+!docker/app/rds-mumbai-root.pem
+!docker/app/application.properties
